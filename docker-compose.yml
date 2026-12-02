@@ -1,24 +1,25 @@
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: atoms
-      POSTGRES_PASSWORD: atoms
-      POSTGRES_DB: atoms
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U atoms -d atoms']
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    restart: unless-stopped
+  # === 本地 PG（已停用，共享已经存在的pgsql, 需要时取消注释） ===
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: atoms
+  #     POSTGRES_PASSWORD: atoms
+  #     POSTGRES_DB: atoms
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ['CMD-SHELL', 'pg_isready -U atoms -d atoms']
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 20
+  #   restart: unless-stopped
 
   backend:
     build:
       context: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://atoms:atoms@db:5432/atoms
+      DATABASE_URL: postgresql+asyncpg://atoms:atoms@postgres:5432/atoms
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
@@ -31,9 +32,10 @@ services:
       DAILY_GENERATION_QUOTA: ${DAILY_GENERATION_QUOTA:-200}
       SEED_EXAMPLES: '1'
       CORS_ORIGINS: '*'
-    depends_on:
-      db:
-        condition: service_healthy
+    # depends_on 已移除：PG 由 infra compose 独立管理
+    # depends_on:
+    #   db:
+    #     condition: service_healthy
     healthcheck:
       test:
         [
@@ -47,8 +49,9 @@ services:
       retries: 12
       start_period: 20s
     ports:
-      - '${BACKEND_PORT:-8000}:8000'
+      - '127.0.0.1:${BACKEND_PORT:-8001}:8000'
     restart: unless-stopped
+    networks: [infra-net]
 
   frontend:
     build:
@@ -57,8 +60,13 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - '${WEB_PORT:-80}:80'
+      - '${WEB_PORT:-8080}:80'
     restart: unless-stopped
+    networks: [infra-net]
 
-volumes:
-  pgdata:
+# volumes:
+#   pgdata:  # 已迁至共享 PG，保留注释供应急恢复
+
+networks:
+  infra-net:
+    external: true
